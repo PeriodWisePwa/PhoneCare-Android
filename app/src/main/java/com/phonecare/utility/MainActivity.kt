@@ -121,8 +121,9 @@ private fun PhoneCareApp() {
             when (selected) {
                 0 -> HomeScreen(battery, storage, Modifier.padding(padding))
                 1 -> BatteryScreen(battery, Modifier.padding(padding))
-                2 -> StorageScreen(storage, { selected = 4 }, Modifier.padding(padding))
+                2 -> StorageScreen(storage, { selected = 4 }, { selected = 5 }, Modifier.padding(padding))
                 4 -> Box(Modifier.padding(padding)) { LargeFilesScreen(onBack = { selected = 2 }) }
+                5 -> Box(Modifier.padding(padding)) { SDCardScreen(onBack = { selected = 2 }) }
                 else -> DeviceScreen(Modifier.padding(padding))
             }
         }
@@ -231,7 +232,7 @@ private fun BatteryScreen(battery: BatterySnapshot, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit, modifier: Modifier = Modifier) {
+private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit, onOpenSDCard: () -> Unit, modifier: Modifier = Modifier) {
     PageColumn(modifier) {
         Header("Storage monitor", "Overview of your device's shared data partition")
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
@@ -250,6 +251,8 @@ private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit
             }
         }
         Spacer(Modifier.height(14.dp))
+        Button(onClick = onOpenSDCard, modifier = Modifier.fillMaxWidth()) { Text("SD Card Management  →") }
+        Spacer(Modifier.height(10.dp))
         Button(onClick = onOpenLargeFiles, modifier = Modifier.fillMaxWidth()) { Text("Find Large Files  →") }
         DetailCard("Duplicate finder", "Coming in the next development stage")
         Text("This is a device storage overview, not a complete scan of every app's private data.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
