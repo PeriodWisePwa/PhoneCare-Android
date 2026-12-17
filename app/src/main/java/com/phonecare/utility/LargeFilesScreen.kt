@@ -1,6 +1,11 @@
+
+
+
 package com.phonecare.utility
 
 import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Intent
 import android.content.ActivityNotFoundException
@@ -8,6 +13,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,21 +36,31 @@ private data class LargeMediaFile(
 @Composable
 fun LargeFilesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+
     var files by remember { mutableStateOf<List<LargeMediaFile>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
     var message by remember {
         mutableStateOf("Grant access to scan your shared media files.")
     }
+    var selectedFile by remember { mutableStateOf<LargeMediaFile?>(null) }
 
+    var pendingLegacyDeleteFile by remember {
+        mutableStateOf<LargeMediaFile?>(null)
+    }
     val permissions = remember {
-        if (Build.VERSION.SDK_INT >= 33) {
-            arrayOf(
+        when {
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_AUDIO
             )
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            Build.VERSION.SDK_INT <= 28 -> arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            )
+            else -> arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            )
         }
     }
 
@@ -94,12 +110,15 @@ fun LargeFilesScreen(onBack: () -> Unit) {
                     arrayOf(threshold.toString()),
                     "${MediaStore.MediaColumns.SIZE} DESC"
                 )?.use { cursor ->
-                    val idColumn =
-                        cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                    val nameColumn =
-                        cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                    val sizeColumn =
-                        cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                    val idColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.MediaColumns._ID
+                    )
+                    val nameColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.MediaColumns.DISPLAY_NAME
+                    )
+                    val sizeColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.MediaColumns.SIZE
+                    )
 
                     while (cursor.moveToNext()) {
                         val id = cursor.getLong(idColumn)
@@ -132,20 +151,119 @@ fun LargeFilesScreen(onBack: () -> Unit) {
         scanning = false
     }
 
+    val deleteApprovalLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val legacyFile = pendingLegacyDeleteFile
+        pendingLegacyDeleteFile = null
+
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (legacyFile != null) {
+                try {
+                    val deleted = context.contentResolver.delete(
+                        legacyFile.uri,
+                        null,
+                        null
+                    )
+
+                    if (deleted > 0) {
+                        message = "File deleted successfully."
+                        scanFiles()
+                    } else {
+                        message = "Android approved the request, but the file could not be deleted."
+                    }
+                } catch (e: Exception) {
+                    message = "Could not complete deletion: ${e.message ?: "Unknown error"}"
+                }
+            } else {
+                message = "File deleted successfully."
+                scanFiles()
+            }
+        } else {
+            message = "Deletion was cancelled. Your file was not deleted."
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        val granted = permissions.any {
-            ContextCompat.checkSelfPermission(
-                context,
-                it
-            ) == PackageManager.PERMISSION_GRANTED
+    ) { results ->
+        val allGranted = permissions.all { permission ->
+            results[permission] == true ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    permission
+                ) == PackageManager.PERMISSION_GRANTED
         }
 
-        if (granted) {
+        if (allGranted) {
             scanFiles()
         } else {
-            message = "Storage access was not granted. Please allow access to scan media."
+            message = "Required storage permission was not granted."
+        }
+    }
+
+    fun deleteFile(file: LargeMediaFile) {
+        try {
+            when {
+                Build.VERSION.SDK_INT >= 30 -> {
+                    val request = MediaStore.createDeleteRequest(
+                        context.contentResolver,
+                        listOf(file.uri)
+                    )
+
+                    deleteApprovalLauncher.launch(
+                        IntentSenderRequest.Builder(
+                            request.intentSender
+                        ).build()
+                    )
+                }
+
+                Build.VERSION.SDK_INT == 29 -> {
+                    try {
+                        val deleted = context.contentResolver.delete(file.uri, null, null)
+                        if (deleted > 0) {
+                            message = "File deleted successfully."
+                            scanFiles()
+                        } else {
+                            message = "The file could not be deleted."
+                        }
+                    } catch (e: RecoverableSecurityException) {
+                        pendingLegacyDeleteFile = file
+                        deleteApprovalLauncher.launch(
+                            IntentSenderRequest.Builder(
+                                e.userAction.actionIntent.intentSender
+                            ).build()
+                        )
+                    }
+                }
+
+                else -> {
+                    val hasWritePermission =
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                        ) == PackageManager.PERMISSION_GRANTED
+
+                    if (!hasWritePermission) {
+                        message = "Storage write permission is required to delete this file."
+                        return
+                    }
+
+                    val deleted = context.contentResolver.delete(
+                        file.uri,
+                        null,
+                        null
+                    )
+
+                    if (deleted > 0) {
+                        message = "File deleted successfully."
+                        scanFiles()
+                    } else {
+                        message = "The file could not be deleted."
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            message = "Could not delete file: ${e.message ?: "Unknown error"}"
         }
     }
 
@@ -176,7 +294,7 @@ fun LargeFilesScreen(onBack: () -> Unit) {
 
         Button(
             onClick = {
-                val alreadyGranted = permissions.any {
+                val alreadyGranted = permissions.all {
                     ContextCompat.checkSelfPermission(
                         context,
                         it
@@ -211,7 +329,7 @@ fun LargeFilesScreen(onBack: () -> Unit) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(files) { file ->
+            items(files, key = { it.uri.toString() }) { file ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         Text(
@@ -228,35 +346,82 @@ fun LargeFilesScreen(onBack: () -> Unit) {
 
                         Spacer(Modifier.height(8.dp))
 
-                        Button(
-                            onClick = {
-                                val mimeType = when (file.type) {
-                                    "image" -> "image/*"
-                                    "video" -> "video/*"
-                                    "audio" -> "audio/*"
-                                    else -> "*/*"
-                                }
-
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(file.uri, mimeType)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-
-                                try {
-                                    context.startActivity(intent)
-                                } catch (e: ActivityNotFoundException) {
-                                    message = "No suitable app was found to open this file."
-                                } catch (e: Exception) {
-                                    message = "Could not open this file: ${e.message ?: "Unknown error"}"
-                                }
-                            }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Open file")
+                            Button(
+                                onClick = {
+                                    val mimeType = when (file.type) {
+                                        "image" -> "image/*"
+                                        "video" -> "video/*"
+                                        "audio" -> "audio/*"
+                                        else -> "*/*"
+                                    }
+
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(file.uri, mimeType)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (e: ActivityNotFoundException) {
+                                        message = "No suitable app was found to open this file."
+                                    } catch (e: Exception) {
+                                        message = "Could not open this file: ${e.message ?: "Unknown error"}"
+                                    }
+                                }
+                            ) {
+                                Text("Open file")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    selectedFile = file
+                                }
+                            ) {
+                                Text("Delete")
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    selectedFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = {
+                selectedFile = null
+            },
+            title = {
+                Text("Confirm deletion")
+            },
+            text = {
+                Text(
+                    "Are you sure you want to delete \"${file.name}\" (${formatLargeFileSize(file.size)})? This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedFile = null
+                        deleteFile(file)
+                    }
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        selectedFile = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
