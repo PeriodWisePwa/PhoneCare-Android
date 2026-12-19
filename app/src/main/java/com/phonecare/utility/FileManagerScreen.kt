@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FileManagerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
 
     var sourceUri by remember { mutableStateOf<Uri?>(null) }
@@ -38,6 +37,22 @@ fun FileManagerScreen(onBack: () -> Unit) {
     val destinationFolder = remember(destinationUri, refresh) {
         destinationUri?.let { DocumentFile.fromTreeUri(context, it) }
     }
+
+    val sourceLocation = remember(sourceUri, refresh) {
+        sourceUri?.let { uri ->
+            runCatching { identifyStorageLocation(context, uri) }.getOrNull()
+        }
+    }
+
+    val destinationLocation = remember(destinationUri, refresh) {
+        destinationUri?.let { uri ->
+            runCatching { identifyStorageLocation(context, uri) }.getOrNull()
+        }
+    }
+
+    val sameStorage = if (sourceLocation != null && destinationLocation != null) {
+        isSameStorage(sourceLocation, destinationLocation)
+    } else null
 
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -83,11 +98,11 @@ fun FileManagerScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy
         ) {
-            Text(if (sourceUri == null) "Choose Source Folder" else "Change Source Folder")
+            Text("Select Source Folder")
         }
 
         Text(
-            sourceFolder?.name ?: "No source folder selected",
+            sourceLocation?.displayName ?: if (sourceUri != null) "Storage location could not be identified" else "No source folder selected",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -98,13 +113,25 @@ fun FileManagerScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy
         ) {
-            Text(if (destinationUri == null) "Choose Destination Folder" else "Change Destination Folder")
+            Text("Select Destination Folder")
         }
 
         Text(
-            destinationFolder?.name ?: "No destination folder selected",
+            destinationLocation?.displayName ?: if (destinationUri != null) "Storage location could not be identified" else "No destination folder selected",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        if (sourceLocation != null && destinationLocation != null) {
+            val externalKinds = setOf(StorageKind.SD_CARD, StorageKind.USB, StorageKind.EXTERNAL)
+            val transferGuidance = when {
+                sameStorage == true -> "Both folders are on the same storage device. Moving files will not free space on that device."
+                sameStorage == false && sourceLocation.kind == StorageKind.INTERNAL && destinationLocation.kind in externalKinds -> "Moving files to this external storage can free space on Phone Storage."
+                sameStorage == false && sourceLocation.kind in externalKinds && destinationLocation.kind == StorageKind.INTERNAL -> "Moving files to Phone Storage will use internal storage space."
+                sameStorage == null -> "Storage type could not be confirmed. Check the selected locations before moving files."
+                else -> "The selected folders are on different storage devices."
+            }
+            Text(transferGuidance, style = MaterialTheme.typography.bodySmall)
+        }
 
         Spacer(Modifier.height(12.dp))
 
