@@ -29,6 +29,7 @@ fun FileManagerScreen(onBack: () -> Unit) {
     var message by remember { mutableStateOf("Choose the folders you want to use.") }
     var busy by remember { mutableStateOf(false) }
     var choosingSource by remember { mutableStateOf(true) }
+    val folderStack = remember { mutableStateListOf<DocumentFile>() }
 
     val sourceFolder = remember(sourceUri, refresh) {
         sourceUri?.let { DocumentFile.fromTreeUri(context, it) }
@@ -65,6 +66,7 @@ fun FileManagerScreen(onBack: () -> Unit) {
                         android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
                 if (choosingSource) {
+                    folderStack.clear()
                     sourceUri = uri
                     message = "Source folder selected."
                 } else {
@@ -78,9 +80,15 @@ fun FileManagerScreen(onBack: () -> Unit) {
         }
     }
 
-    val files = remember(sourceFolder, refresh) {
-        sourceFolder?.listFiles()?.filter { it.isFile } ?: emptyList()
+    val currentFolder = folderStack.lastOrNull() ?: sourceFolder
+    val entries = remember(currentFolder, refresh) {
+        currentFolder?.listFiles()?.sortedWith(
+            compareBy<DocumentFile> { !it.isDirectory }
+                .thenBy { it.name?.lowercase() ?: "" }
+        ) ?: emptyList()
     }
+    val folders = entries.filter { it.isDirectory }
+    val files = entries.filter { it.isFile }
 
     Column(
         Modifier.fillMaxSize()
@@ -138,6 +146,7 @@ fun FileManagerScreen(onBack: () -> Unit) {
         OutlinedButton(
             onClick = {
                 val oldSource = sourceUri
+                folderStack.clear()
                 sourceUri = destinationUri
                 destinationUri = oldSource
                 refresh++
@@ -153,7 +162,48 @@ fun FileManagerScreen(onBack: () -> Unit) {
         HorizontalDivider()
         Spacer(Modifier.height(12.dp))
 
-        Text("Files in source folder (${files.size})",
+        if (currentFolder != null) {
+            if (folderStack.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        folderStack.removeAt(folderStack.lastIndex)
+                        refresh++
+                        message = "Returned to parent folder."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Text("Back to Parent Folder")
+                }
+            }
+
+            Text("Folders (${folders.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+            if (folders.isEmpty()) {
+                Text("No subfolders in this folder.")
+            } else {
+                folders.forEach { folder ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("📁 ${folder.name ?: "Unnamed folder"}", fontWeight = FontWeight.SemiBold)
+                            Button(
+                                onClick = {
+                                    folderStack.add(folder)
+                                    refresh++
+                                    message = "Opened folder."
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !busy
+                            ) {
+                                Text("Open Folder")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text("Files in current folder (${files.size})",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold)
 
