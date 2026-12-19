@@ -81,11 +81,27 @@ fun FileManagerScreen(onBack: () -> Unit) {
     }
 
     val currentFolder = folderStack.lastOrNull() ?: sourceFolder
-    val entries = remember(currentFolder, refresh) {
-        currentFolder?.listFiles()?.sortedWith(
-            compareBy<DocumentFile> { !it.isDirectory }
-                .thenBy { it.name?.lowercase() ?: "" }
-        ) ?: emptyList()
+    var entries by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var loadingEntries by remember { mutableStateOf(false) }
+    var listingError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(currentFolder, refresh) {
+        loadingEntries = true
+        listingError = null
+        entries = emptyList()
+        try {
+            entries = withContext(Dispatchers.IO) {
+                currentFolder?.listFiles()?.sortedWith(
+                    compareBy<DocumentFile> { !it.isDirectory }
+                        .thenBy { it.name?.lowercase() ?: "" }
+                ) ?: emptyList()
+            }
+        } catch (e: Exception) {
+            entries = emptyList()
+            listingError = "Could not load this folder: ${e.message ?: "Access unavailable"}"
+        } finally {
+            loadingEntries = false
+        }
     }
     val folders = entries.filter { it.isDirectory }
     val files = entries.filter { it.isFile }
@@ -177,9 +193,17 @@ fun FileManagerScreen(onBack: () -> Unit) {
                 }
             }
 
+            if (loadingEntries) {
+                CircularProgressIndicator()
+                Text("Loading folder contents. Please wait...")
+            }
+            listingError?.let { error ->
+                Text(error, color = MaterialTheme.colorScheme.error)
+            }
+
             Text("Folders (${folders.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
-            if (folders.isEmpty()) {
+            if (!loadingEntries && listingError == null && folders.isEmpty()) {
                 Text("No subfolders in this folder.")
             } else {
                 folders.forEach { folder ->
@@ -209,7 +233,7 @@ fun FileManagerScreen(onBack: () -> Unit) {
 
         if (sourceFolder == null) {
             Text("Choose a source folder to see its files.")
-        } else if (files.isEmpty()) {
+        } else if (!loadingEntries && listingError == null && files.isEmpty()) {
             Text("No files found in this folder.")
         } else {
             files.forEach { file ->
