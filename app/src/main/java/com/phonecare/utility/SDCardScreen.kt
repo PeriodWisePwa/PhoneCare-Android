@@ -94,7 +94,7 @@ fun SDCardScreen(onBack: () -> Unit) {
             .padding(20.dp)
     ) {
         Text(
-            "Storage Management",
+            "Removable Storage Management",
             color = SdNavy,
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold

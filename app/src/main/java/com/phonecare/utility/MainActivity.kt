@@ -252,7 +252,7 @@ private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit
             }
         }
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onOpenSDCard, modifier = Modifier.fillMaxWidth()) { Text("SD Card Management  →") }
+        Button(onClick = onOpenSDCard, modifier = Modifier.fillMaxWidth()) { Text("Removable Storage Management  →") }
         Spacer(Modifier.height(10.dp))
         Button(onClick = onOpenFileManager, modifier = Modifier.fillMaxWidth()) { Text("File Manager & Transfer  →") }
         Spacer(Modifier.height(10.dp))
