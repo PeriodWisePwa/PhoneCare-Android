@@ -2,6 +2,8 @@ package com.phonecare.utility
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
@@ -343,7 +345,29 @@ fun DuplicateFinderScreen(onBack: () -> Unit) {
                                 file.type.replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.bodySmall
                             )
-                        }
+                              Button(
+                                  onClick = {
+                                      val mimeType = when (file.type) {
+                                          "image" -> "image/*"
+                                          "video" -> "video/*"
+                                          "audio" -> "audio/*"
+                                          else -> "*/*"
+                                      }
+                                      val intent = Intent(Intent.ACTION_VIEW).apply {
+                                          setDataAndType(file.uri, mimeType)
+                                          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                      }
+                                      try {
+                                          context.startActivity(intent)
+                                      } catch (e: ActivityNotFoundException) {
+                                          message = "No suitable app was found to open this file."
+                                      } catch (e: Exception) {
+                                          message = "Could not open this file."
+                                      }
+                                  }
+                              ) {
+                                  Text("Open file")
+                              }
                     }
                 }
             }
