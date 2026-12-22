@@ -368,9 +368,10 @@ fun DuplicateFinderScreen(onBack: () -> Unit) {
                               ) {
                                   Text("Open file")
                               }
-                    }
-                }
-            }
-        }
-    }
-}
+                          }
+                      }
+                  }
+              }
+          }
+      }
+  }
