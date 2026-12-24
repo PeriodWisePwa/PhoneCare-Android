@@ -80,7 +80,7 @@ private fun batterySnapshot(context: Context): BatterySnapshot {
     return BatterySnapshot(percent, if (tempRaw >= 0) tempRaw / 10f else null, charging, tech)
 }
 
-private data class StorageSnapshot(val total: Long, val free: Long, val used: Long)
+data class StorageSnapshot(val total: Long, val free: Long, val used: Long)
 private fun storageSnapshot(): StorageSnapshot {
     val stat = StatFs(android.os.Environment.getDataDirectory().path)
     val total = stat.totalBytes
@@ -121,11 +121,12 @@ private fun PhoneCareApp() {
             when (selected) {
                 0 -> HomeScreen(battery, storage, Modifier.padding(padding))
                 1 -> BatteryScreen(battery, Modifier.padding(padding))
-                2 -> StorageScreen(storage, { selected = 4 }, { selected = 5 }, { selected = 6 }, { selected = 7 }, Modifier.padding(padding))
+                2 -> StorageScreen(storage, { selected = 4 }, { selected = 5 }, { selected = 6 }, { selected = 7 }, { selected = 8 }, Modifier.padding(padding))
                 4 -> Box(Modifier.padding(padding)) { LargeFilesScreen(onBack = { selected = 2 }) }
                 5 -> Box(Modifier.padding(padding)) { SDCardScreen(onBack = { selected = 2 }) }
                 6 -> Box(Modifier.padding(padding)) { FileManagerScreen(onBack = { selected = 2 }) }
                 7 -> Box(Modifier.padding(padding)) { DuplicateFinderScreen(onBack = { selected = 2 }) }
+                8 -> Box(Modifier.padding(padding)) { StorageAnalyzerScreen(storage, onBack = { selected = 2 }) }
                 else -> DeviceScreen(Modifier.padding(padding))
             }
         }
@@ -226,6 +227,8 @@ private fun BatteryScreen(battery: BatterySnapshot, modifier: Modifier = Modifie
             }
         }
         Spacer(Modifier.height(14.dp))
+
+        Spacer(Modifier.height(10.dp))
         DetailCard("Battery temperature", battery.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "Not reported by this device")
         DetailCard("Battery technology", battery.technology)
         DetailCard("Battery health", "Not measured in this starter version")
@@ -234,7 +237,7 @@ private fun BatteryScreen(battery: BatterySnapshot, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit, onOpenSDCard: () -> Unit, onOpenFileManager: () -> Unit, onOpenDuplicateFinder: () -> Unit, modifier: Modifier = Modifier) {
+private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit, onOpenSDCard: () -> Unit, onOpenFileManager: () -> Unit, onOpenDuplicateFinder: () -> Unit, onOpenStorageAnalyzer: () -> Unit, modifier: Modifier = Modifier) {
     PageColumn(modifier) {
         Header("Storage monitor", "Overview of your device's shared data partition")
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
@@ -253,6 +256,10 @@ private fun StorageScreen(storage: StorageSnapshot, onOpenLargeFiles: () -> Unit
             }
         }
         Spacer(Modifier.height(14.dp))
+        Button(onClick = onOpenStorageAnalyzer, modifier = Modifier.fillMaxWidth()) { Text("Storage Analyzer  →") }
+        Spacer(Modifier.height(10.dp))
+
+        Spacer(Modifier.height(10.dp))
         Button(onClick = onOpenSDCard, modifier = Modifier.fillMaxWidth()) { Text("Removable Storage Management  →") }
         Spacer(Modifier.height(10.dp))
         Button(onClick = onOpenFileManager, modifier = Modifier.fillMaxWidth()) { Text("File Manager & Transfer  →") }
