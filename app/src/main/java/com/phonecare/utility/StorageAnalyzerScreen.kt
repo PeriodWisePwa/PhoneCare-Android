@@ -218,18 +218,7 @@ fun StorageAnalyzerScreen(
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("App Storage & Unused Apps", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Installed app sizes and unused-app detection are planned for the next stage. " +
-                            "Android requires additional access for reliable usage information."
-                    )
-                }
-            }
+            AppAnalyzerSection()
         }
 
         item {
