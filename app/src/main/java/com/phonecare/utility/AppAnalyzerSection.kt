@@ -84,7 +84,7 @@ fun AppAnalyzerSection() {
                         if (hasUsageAccess(context)) {
                             usageManager.queryUsageStats(
                                 UsageStatsManager.INTERVAL_DAILY,
-                                now - 90L * 24L * 60L * 60L * 1000L,
+                                now - 365L * 24L * 60L * 60L * 1000L,
                                 now
                             ).orEmpty()
                                 .groupBy { it.packageName }
@@ -144,11 +144,12 @@ fun AppAnalyzerSection() {
             usageAccess = hasUsageAccess(context)
         }
 
-    val cutoff = System.currentTimeMillis() -
-        days.toLong() * 24L * 60L * 60L * 1000L
+    val currentTime = System.currentTimeMillis()
+    val oldestValidUsage = currentTime - 365L * 24L * 60L * 60L * 1000L
+    val cutoff = currentTime - days.toLong() * 24L * 60L * 60L * 1000L
 
     val unusedApps = apps.filter {
-        it.lastUsed > 0L && it.lastUsed < cutoff
+        it.lastUsed >= oldestValidUsage && it.lastUsed < cutoff
     }.sortedBy { it.lastUsed }
 
     fun openAppInfo(packageName: String) {
@@ -284,7 +285,7 @@ fun AppAnalyzerSection() {
 
                         if (usageAccess) {
                             Text(
-                                if (app.lastUsed == 0L) {
+                                if (app.lastUsed < oldestValidUsage) {
                                     "Usage: no record available"
                                 } else {
                                     "Last used: ${
