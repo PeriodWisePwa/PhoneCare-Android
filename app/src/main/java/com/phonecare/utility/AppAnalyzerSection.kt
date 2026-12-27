@@ -148,6 +148,12 @@ fun AppAnalyzerSection() {
     val oldestValidUsage = currentTime - 365L * 24L * 60L * 60L * 1000L
     val cutoff = currentTime - days.toLong() * 24L * 60L * 60L * 1000L
 
+    val appsWithUsageRecord = apps.count {
+        it.lastUsed >= oldestValidUsage
+    }
+
+    val appsWithoutUsageRecord = apps.size - appsWithUsageRecord
+
     val unusedApps = apps.filter {
         it.lastUsed >= oldestValidUsage && it.lastUsed < cutoff
     }.sortedBy { it.lastUsed }
@@ -227,6 +233,11 @@ fun AppAnalyzerSection() {
             Text(
                 "${if (scanned) unusedApps.size else 0} candidate apps"
             )
+
+            if (scanned && usageAccess) {
+                Text("Apps with usage records (365 days): $appsWithUsageRecord")
+                Text("Apps without a recent recorded timestamp: $appsWithoutUsageRecord")
+            }
 
             if (scanned && unusedApps.isEmpty()) {
                 Text(
