@@ -3,6 +3,7 @@ package com.phonecare.utility
 import android.app.AppOpsManager
 import android.app.usage.StorageStatsManager
 import android.app.usage.UsageStatsManager
+import android.app.usage.UsageEvents
 import android.content.Context
 import android.content.Intent
 import android.os.Process
@@ -82,19 +83,33 @@ fun AppAnalyzerSection() {
 
                     val usageByPackage: Map<String, Long> =
                         if (hasUsageAccess(context)) {
-                            usageManager.queryUsageStats(
-                                UsageStatsManager.INTERVAL_DAILY,
+                            val usageEvents = usageManager.queryEvents(
                                 now - 365L * 24L * 60L * 60L * 1000L,
                                 now
-                            ).orEmpty()
-                                .groupBy { it.packageName }
-                                .mapValues { (_, records) ->
-                                    records.maxOfOrNull { it.lastTimeUsed } ?: 0L
+                            )
+
+                            val event = UsageEvents.Event()
+                            val latestUsage = mutableMapOf<String, Long>()
+
+                            while (usageEvents.hasNextEvent()) {
+                                usageEvents.getNextEvent(event)
+
+                                if (
+                                    event.eventType ==
+                                    UsageEvents.Event.MOVE_TO_FOREGROUND
+                                ) {
+                                    val packageName = event.packageName
+
+                                    if (!packageName.isNullOrBlank()) {
+                                        latestUsage[packageName] = event.timeStamp
+                                    }
                                 }
+                            }
+
+                            latestUsage
                         } else {
                             emptyMap()
                         }
-
                     val storageManager =
                         context.getSystemService(Context.STORAGE_STATS_SERVICE)
                             as StorageStatsManager
