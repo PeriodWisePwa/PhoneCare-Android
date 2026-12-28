@@ -1,5 +1,6 @@
 package com.phonecare.utility
 
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
@@ -57,6 +58,7 @@ private val Muted = Color(0xFF718096)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PhoneCareNotifications.createChannels(this)
         setContent { PhoneCareApp() }
     }
 }
@@ -282,6 +284,7 @@ private fun DeviceScreen(modifier: Modifier = Modifier) {
         DetailCard("Android API level", android.os.Build.VERSION.SDK_INT.toString())
         DetailCard("Device uptime", formatUptime(SystemClock.elapsedRealtime()))
         Text("Information is read locally from Android. PhoneCare does not send it to a server.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        NotificationSettingsSection()
     }
 }
 
